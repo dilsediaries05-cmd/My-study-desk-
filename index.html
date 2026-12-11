@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Study Desk</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#2450c8">
+<meta name="claude:search" content="A personal study app with a focus timer, a to-do list and flashcards. Also a study planner or pomodoro timer.">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f8;--card:#fff;--ink:#14243b;--mute:#566780;--line:#c9d5e3;--accent:#2450c8;--on:#fff;--hi:#ffe27a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101a2b;--card:#19263c;--ink:#e8eef8;--mute:#9fb0c9;--line:#31425f;--accent:#8aabff;--on:#0c1424;--hi:#6b5a14;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101a2b;--card:#19263c;--ink:#e8eef8;--mute:#9fb0c9;--line:#31425f;--accent:#8aabff;--on:#0c1424;--hi:#6b5a14;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1{font-size:1.6rem;margin:.5rem 0 0}h2{font-size:1.1rem;margin:0 0 .6rem}
+p{margin:.3rem 0;color:var(--mute)}
+section{background:var(--card);border-radius:14px;padding:1rem;margin-top:1rem}
+#time{font-size:4rem;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;background:linear-gradient(transparent 62%,var(--hi) 62%)}
+textarea{width:100%}details{white-space:pre-wrap}a{color:var(--accent)}
+input,select,textarea,button{font:inherit;border-radius:8px;padding:.55rem .8rem;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+input{width:100%;min-width:0}button{cursor:pointer}
+button.go{background:var(--accent);color:var(--on);border-color:var(--accent)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap;align-items:center}
+.row span{flex:1;min-width:0;overflow-wrap:anywhere}
+.done{text-decoration:line-through;color:var(--mute)}
+#card{width:100%;min-height:7rem;margin-top:.8rem;border:2px dashed var(--line);overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>My Study Desk</h1><p id="status">Loading your saved work…</p>
+<section><h2>Focus timer</h2><div id="time">25:00</div>
+<div class="row"><button class="go" id="start">Start</button><button id="reset">Reset</button><button data-m="25">25 min</button><button data-m="50">50 min</button><button data-m="5">5 min break</button></div>
+<p id="today"></p></section>
+<section><h2>To study</h2>
+<div class="row"><span><input id="task" placeholder="e.g. Maths chapter 3" aria-label="New task"></span><button class="go add" id="addTask" disabled>Add</button></div>
+<div id="tasks"></div></section>
+<section><h2>Flashcards</h2>
+<div class="row"><input id="q" placeholder="Question" aria-label="Question"><input id="a" placeholder="Answer" aria-label="Answer"><button class="go add" id="addCard" disabled>Add card</button></div>
+<button id="card">Add your first card above</button>
+<div class="row"><span id="count"></span><button id="del">Delete card</button><button id="next">Next card</button></div></section>
+<section><h2>Timetable</h2>
+<div class="row"><select id="sd" aria-label="Day"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select><input id="st" type="time" aria-label="Time"><input id="ss" placeholder="Subject" aria-label="Subject"><button class="go add" id="addSlot" disabled>Add class</button></div>
+<div id="slots"></div></section>
+<section><h2>Notes</h2>
+<div class="row"><input id="nt" placeholder="Title" aria-label="Note title"><textarea id="nb" rows="4" placeholder="Write your note" aria-label="Note"></textarea><button class="go add" id="addNote" disabled>Save note</button></div>
+<div id="notes"></div></section>
+<section><h2>Study material</h2>
+<div class="row"><input id="mt" placeholder="Name, e.g. Physics video" aria-label="Material name"><input id="mu" type="url" placeholder="Link starting with https://" aria-label="Link"><button class="go add" id="addMat" disabled>Add link</button></div>
+<div id="mats"></div></section>
+</main><script>
+const $=s=>document.querySelector(s),items=new Map();
+let db=null,base='',n=0,flip=false,len=25,left=1500,end=0,tick;
+const day=()=>new Date().toLocaleDateString('en-CA');
+const of=t=>[...items].filter(([,v])=>v.type===t).sort((a,b)=>a[0].localeCompare(b[0]));
+const failed=()=>$('#status').textContent='That change could not be saved. Try again.';
+function persist(){try{localStorage.setItem('desk',JSON.stringify([...items]))}catch(e){failed()}}
+function save(id,v){items.set(id,v);render();persist()}
+function remove(id){items.delete(id);render();persist()}
+function render(){
+  const box=$('#tasks');box.textContent='';
+  for(const [id,v] of of('task')){
+    const r=document.createElement('div');r.className='row';
+    const c=document.createElement('button');c.textContent=v.done?'✓':'○';c.setAttribute('aria-label','Toggle done');c.onclick=()=>save(id,{...v,done:!v.done});
+    const s=document.createElement('span');s.textContent=v.text;if(v.done)s.className='done';
+    const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Delete task');x.onclick=()=>remove(id);
+    r.append(c,s,x);box.append(r)
+  }
+  const list=(sel,rows,make)=>{const el=$(sel);el.textContent='';for(const [id,v] of rows){const r=document.createElement('div');r.className='row';const s=document.createElement('span');s.append(make(v));const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Delete');x.onclick=()=>remove(id);r.append(s,x);el.append(r)}};
+  const week=[...$('#sd').options].map(o=>o.value),key=([,v])=>week.indexOf(v.day)+v.time;
+  list('#slots',of('slot').sort((a,b)=>key(a).localeCompare(key(b))),v=>`${v.day} ${v.time} ${v.text}`);
+  const open=new Set([...document.querySelectorAll('#notes details[open] summary')].map(e=>e.textContent));
+  list('#notes',of('note'),v=>{const d=document.createElement('details'),h=document.createElement('summary');h.textContent=v.title;d.open=open.has(v.title);d.append(h,v.body);return d});
+  list('#mats',of('mat'),v=>{if(!v.url.startsWith('https://'))return v.title;const a=document.createElement('a');a.href=v.url;a.target='_blank';a.rel='noopener';a.textContent=v.title;return a});
+  const cards=of('card');if(n>=cards.length)n=0;
+  const c=cards[n]?.[1];
+  $('#card').textContent=c?(flip?c.a:c.q):'Add your first card above';
+  $('#count').textContent=c?`${n+1} of ${cards.length}, tap card to flip`:'';
+  const m=items.get('day-'+day())?.minutes||0;
+  $('#today').textContent=`Focused today: ${m} minutes`;
+}
+$('#addTask').onclick=()=>{const t=$('#task').value.trim();if(!t)return;$('#task').value='';save('t'+Date.now(),{type:'task',text:t,done:false})};
+$('#addCard').onclick=()=>{const q=$('#q').value.trim(),a=$('#a').value.trim();if(!q||!a)return;$('#q').value=$('#a').value='';save('c'+Date.now(),{type:'card',q,a})};
+const val=s=>$(s).value.trim(),clear=(...s)=>s.forEach(i=>$(i).value='');
+$('#addSlot').onclick=()=>{const text=val('#ss');if(!text)return;save('s'+Date.now(),{type:'slot',day:val('#sd'),time:val('#st'),text});clear('#ss','#st')};
+$('#addNote').onclick=()=>{const title=val('#nt'),body=val('#nb');if(!title&&!body)return;save('n'+Date.now(),{type:'note',title:title||'Untitled note',body});clear('#nt','#nb')};
+$('#addMat').onclick=()=>{const title=val('#mt'),url=val('#mu');if(!url.startsWith('https://')){$('#mu').placeholder='Link must start with https://';clear('#mu');return}save('m'+Date.now(),{type:'mat',title:title||url,url});clear('#mt','#mu')};
+$('#card').onclick=()=>{flip=!flip;render()};
+$('#next').onclick=()=>{n++;flip=false;render()};
+$('#del').onclick=()=>{const c=of('card')[n];if(c){flip=false;remove(c[0])}};
+const show=()=>$('#time').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+function stop(){clearInterval(tick);end=0;$('#start').textContent='Start'}
+function set(m){stop();len=m;left=m*60;show()}
+$('#start').onclick=()=>{
+  if(end){stop();return}
+  if(!left)left=len*60;
+  end=Date.now()+left*1000;$('#start').textContent='Pause';
+  tick=setInterval(()=>{
+    left=Math.max(0,Math.round((end-Date.now())/1000));show();
+    if(!left){stop();if(len>5&&!$('#addTask').disabled){const k='day-'+day();save(k,{type:'day',minutes:(items.get(k)?.minutes||0)+len})}}
+  },500)
+};
+$('#reset').onclick=()=>set(len);
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>set(+b.dataset.m));
+function ready(msg){document.querySelectorAll('.add').forEach(b=>b.disabled=false);$('#status').textContent=msg}
+try{JSON.parse(localStorage.getItem('desk')||'[]').forEach(([k,v])=>items.set(k,v));ready('Your work saves on this phone.')}catch(e){$('#status').textContent='Could not load saved work. Reopen the app.'}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();
+</script></body></html>
